@@ -188,8 +188,7 @@ export default function App() {
   // a stable value: drawer or badge updates do not re-render every context consumer
   const topicValue = React.useMemo(() => ({ topic, setTopic }), [topic])
 
-  const themeFooter = <footer className="ri-theme-footer"><ThemeToggle theme={theme} onToggle={toggleTheme} /></footer>
-  if (!entered) return <div className="ri-cover-shell"><Landing onEnter={enter} />{themeFooter}</div>
+  if (!entered) return <Landing onEnter={enter} theme={theme} onToggleTheme={toggleTheme} />
 
   return (
     <TopicContext.Provider value={topicValue}>
@@ -252,6 +251,7 @@ export default function App() {
               </React.Fragment>
             ))}
           </nav>
+          <ThemeToggle theme={theme} onToggle={toggleTheme} />
         </header>
 
         {/* Pages — all mounted, just show/hide to preserve state */}
@@ -277,7 +277,6 @@ export default function App() {
             </div>
           ))}
         </main>
-        {themeFooter}
       </div>
       </ToastProvider>
     </TopicContext.Provider>

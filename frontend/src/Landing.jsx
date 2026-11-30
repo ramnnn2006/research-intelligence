@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import ThemeToggle from './components/ThemeToggle'
 
 const CHANNELS = [
   { src: '/assets/landing/tv-ch1.jpg', alt: 'A tabby cat sits among library books, cut out like a sticker over a blue-printed bookshelf photo' },
@@ -47,7 +48,7 @@ function Tv() {
   )
 }
 
-export default function Landing({ onEnter }) {
+export default function Landing({ onEnter, theme, onToggleTheme }) {
   const root = useRef(null)
 
   useEffect(() => {
@@ -210,6 +211,7 @@ export default function Landing({ onEnter }) {
           <a href="https://linkedin.com/in/ramnnn">LINKEDIN &#8599;</a>
           <a href="mailto:ramakrishnan.ph18@gmail.com">EMAIL &#8599;</a>
           <a href="https://arxiv.org">ARXIV &#8599;</a>
+          {onToggleTheme && <ThemeToggle theme={theme} onToggle={onToggleTheme} />}
         </div>
       </footer>
     </div>
