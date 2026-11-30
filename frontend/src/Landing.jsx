@@ -150,7 +150,7 @@ export default function Landing({ onEnter, theme, onToggleTheme }) {
           <div className="step reveal" style={{ '--i': 0 }}>
             <div className="num">01</div>
             <h4>Ingest</h4>
-            <p>Pulls papers in parallel from arXiv, Semantic Scholar, CrossRef, PubMed and GitHub via MCP.</p>
+            <p>Pulls papers in parallel from arXiv, Semantic Scholar, CrossRef, PubMed and GitHub, and serves them over MCP.</p>
           </div>
           <div className="step reveal" style={{ '--i': 1 }}>
             <div className="num">02</div>

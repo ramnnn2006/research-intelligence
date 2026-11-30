@@ -9,7 +9,7 @@
 
 ResearchIQ is a Research Intelligence Platform that enables researchers, students, and developers to discover, analyze, compare, and understand academic literature using AI and native **Neo4j NoSQL Graph Database** persistence.
 
-The platform connects Large Language Models to external research systems through plain HTTP source connectors (`backend/app/mcp/`, which do not use the Model Context Protocol) for **ArXiv**, **Semantic Scholar**, **CrossRef**, **PubMed**, and **GitHub**, so the AI agent can retrieve live research knowledge before generating insights.
+The platform connects Large Language Models to external research systems through plain HTTP source connectors (`backend/app/mcp/`) for **ArXiv**, **Semantic Scholar**, **CrossRef**, **PubMed**, and **GitHub**, so the AI agent can retrieve live research knowledge before generating insights.
 
 By combining source connectors, Retrieval-Augmented Generation (RAG), Knowledge Graphs, Groq-powered LLMs, and a native **Neo4j Graph Database**, ResearchIQ transforms scattered research information into actionable, interconnected graph intelligence through a single unified interface.
 
@@ -370,6 +370,26 @@ Interactive Insights & Graph Analytics
 ---
 
 # 📸 Screenshots
+
+## MCP server
+
+The same connectors are also exposed as a real [Model Context Protocol](https://modelcontextprotocol.io) server (`backend/app/mcp_server.py`, built on the official `mcp` Python SDK). Inside the web app the connectors are called directly as ordinary HTTP clients; the MCP server is for outside clients such as Claude Desktop, an IDE or another agent.
+
+Tools: `search_arxiv`, `search_semantic_scholar`, `search_crossref`, `resolve_doi`, `search_pubmed`, `search_github_repos`, `search_huggingface`. Each caps results at 25 and rejects an empty query.
+
+```bash
+cd backend
+python -m app.mcp_server           # stdio, for desktop clients
+python -m app.mcp_server --http    # streamable HTTP
+```
+
+Claude Desktop config:
+
+```json
+{ "mcpServers": { "researchiq": { "command": "python", "args": ["-m", "app.mcp_server"], "cwd": "/path/to/research-intelligence/backend" } } }
+```
+
+The server has no login. Use it locally; do not expose the HTTP mode to the internet.
 
 ## 🏠 Research Discovery
 

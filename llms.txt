@@ -3,7 +3,7 @@
 > ResearchIQ is a single-owner research intelligence app. A FastAPI backend pulls papers and repositories from public sources (arXiv, Semantic Scholar, GitHub, Hugging Face, CrossRef, PubMed) over plain HTTP connectors, stores them as a graph in Neo4j with a MongoDB mirror, and uses a Groq-hosted LLM for reviews, surveys, gaps, roadmaps, comparisons and chat. A React and Vite frontend sits on top. The API is private: every /api route requires the owner's token, and there is no public API or hosted docs site.
 
 Notes for agents working in this repository:
-- The connectors in backend/app/mcp/ are ordinary HTTP clients and do not use the Model Context Protocol.
+- The connectors in backend/app/mcp/ are ordinary HTTP clients. The web app calls them directly. backend/app/mcp_server.py exposes them as a real MCP server (official mcp SDK) for outside clients.
 - Blocking Neo4j, Mongo and PDF-store calls must not run directly in async code; wrap them with run_in_threadpool. A test enforces this.
 - Untrusted text must never become an HTML string in the frontend; use JSX, d3 .text() or the Markdown component. ESLint enforces this.
 - Paper ids go through canonical_paper_id in backend/app/db/ids.py so one paper is one node.

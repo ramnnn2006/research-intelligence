@@ -5,6 +5,9 @@ python-dotenv>=1.0
 python-multipart>=0.0.9
 pydantic>=2.9,<3
 
+# MCP server (app/mcp_server.py)
+mcp>=2,<3
+
 # Connectors and documents
 aiohttp>=3.10
 pypdf>=6.0
