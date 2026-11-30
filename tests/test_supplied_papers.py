@@ -91,6 +91,22 @@ def test_a_repeated_search_does_not_call_the_connector_again(client):
     assert calls["arxiv"] == 1
 
 
+def test_a_streamed_review_sends_deltas_then_the_full_text(client, monkeypatch):
+    c, headers, _calls = client
+
+    async def fake_stream(_topic, _papers):
+        yield "Hello "
+        yield "world"
+
+    monkeypatch.setattr(routes.agent, "stream_literature_review", fake_stream)
+    res = c.post("/api/review", json={"topic": "attention", "papers": [PAPER], "stream": True}, headers=headers)
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/event-stream")
+    assert "event: delta" in res.text
+    assert "Hello " in res.text
+    assert '"review": "Hello world"' in res.text
+
+
 def test_chat_uses_supplied_papers_instead_of_searching(client):
     c, headers, calls = client
     res = c.post("/api/chat", json={"question": "what is attention?", "papers": [PAPER]}, headers=headers)

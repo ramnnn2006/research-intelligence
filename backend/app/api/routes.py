@@ -1,7 +1,7 @@
 import asyncio
 import csv, io, json
 from fastapi import APIRouter, HTTPException, Query, UploadFile, File
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from typing import Optional
@@ -41,15 +41,18 @@ class SearchReq(BaseModel):
 class TopicReq(BaseModel):
     topic: str
     papers: Optional[list] = None
+    stream: bool = False
 
 class CompareReq(BaseModel):
     paper_a: dict
     paper_b: dict
+    stream: bool = False
 
 class ChatReq(BaseModel):
     question: str
     use_rag: bool = False
     papers: Optional[list] = None
+    stream: bool = False
 
 class CitationReq(BaseModel):
     title: str
@@ -94,6 +97,14 @@ async def _llm(coro):
         return await coro
     except LLMError as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+def _sse(event: str, payload) -> str:
+    return f"event: {event}\ndata: {json.dumps(payload, default=str)}\n\n"
+
+
+def _events(agen):
+    return StreamingResponse(agen, media_type="text/event-stream")
 
 
 def _supplied_papers(papers, limit: int = 10) -> list:
@@ -209,6 +220,23 @@ async def get_author(name: str = Query(..., min_length=1), limit: int = Query(de
 async def literature_review(req: TopicReq):
     # the review cites papers as [1]..[10] in this order, so return and save exactly these
     papers, repos = await _topic_bundle(req, 10, 8)
+    if req.stream:
+        async def gen():
+            yield _sse("meta", {"papers": papers, "repos": repos})
+            parts = []
+            try:
+                async for chunk in agent.stream_literature_review(req.topic, papers):
+                    parts.append(chunk)
+                    yield _sse("delta", {"text": chunk})
+                review = "".join(parts).strip()
+                if not review:
+                    raise LLMError("Literature review generation failed: the model returned an empty response")
+                await run_in_threadpool(save_report, req.topic, "literature_review", review, repos=repos, papers=papers)
+            except LLMError as e:
+                yield _sse("error", {"detail": str(e)})
+                return
+            yield _sse("done", {"review": review, "papers": papers, "repos": repos})
+        return _events(gen())
     review = await _llm(agent.generate_literature_review(req.topic, papers))
     await run_in_threadpool(save_report, req.topic, "literature_review", review, repos=repos, papers=papers)
     return {"review": review, "papers": papers, "repos": repos}
@@ -236,7 +264,25 @@ async def gaps(req: TopicReq):
 # ── Compare Papers ────────────────────────────────────────────────────────
 @router.post("/compare")
 async def compare(req: CompareReq):
-    return await _llm(agent.compare_papers(req.paper_a, req.paper_b))
+    if not req.stream:
+        return await _llm(agent.compare_papers(req.paper_a, req.paper_b))
+
+    async def gen():
+        yield _sse("meta", {"papers": [req.paper_a, req.paper_b], "repos": []})
+        parts = []
+        try:
+            async for chunk in agent.stream_compare_papers(req.paper_a, req.paper_b):
+                parts.append(chunk)
+                yield _sse("delta", {"text": chunk})
+            text = "".join(parts)
+            parsed = agent._safe_json(text, accept=agent._has_list("table"))
+            if parsed is None:
+                raise agent._no_json("Paper comparison failed: the model did not return the comparison JSON", text)
+        except LLMError as e:
+            yield _sse("error", {"detail": str(e)})
+            return
+        yield _sse("done", parsed)
+    return _events(gen())
 
 
 # ── Chat / Q&A ────────────────────────────────────────────────────────────
@@ -254,6 +300,23 @@ async def chat(req: ChatReq):
         )
         papers = _merge([arxiv_res, scholar_res])
         await run_in_threadpool(add_papers, papers)
+    if req.stream:
+        async def gen():
+            yield _sse("meta", {"papers": papers[:6], "repos": []})
+            parts = []
+            try:
+                async for chunk in agent.stream_answer(req.question, papers):
+                    parts.append(chunk)
+                    yield _sse("delta", {"text": chunk})
+                answer = "".join(parts).strip()
+                if not answer:
+                    raise LLMError("Question answering failed: the model returned an empty response")
+                await run_in_threadpool(_remember_chat, req.question, answer, papers[:6])
+            except LLMError as e:
+                yield _sse("error", {"detail": str(e)})
+                return
+            yield _sse("done", {"answer": answer, "sources": papers[:6]})
+        return _events(gen())
     answer = await _llm(agent.answer_question(req.question, papers))
     await run_in_threadpool(_remember_chat, req.question, answer, papers[:6])
     return {"answer": answer, "sources": papers[:6]}

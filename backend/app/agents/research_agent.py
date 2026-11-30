@@ -63,6 +63,22 @@ async def _invoke(prompt: PromptTemplate, variables: Dict[str, Any], what: str, 
     return text
 
 
+async def _astream(prompt: PromptTemplate, variables: Dict[str, Any], what: str, temp: float = 0.3):
+    """Yield text chunks from the same prompt _invoke runs. The caller checks the full text."""
+    try:
+        chain = prompt | _llm(temp)
+        async for chunk in chain.astream(variables):
+            text = chunk.content if isinstance(chunk.content, str) else str(chunk.content or "")
+            if text:
+                yield text
+    except LLMError as e:
+        raise LLMError(f"{what} failed: {e}") from e
+    except Exception as e:
+        if getattr(e, "status_code", None) == 429 or type(e).__name__ == "RateLimitError":
+            raise LLMError(f"{what} failed: the Groq rate limit was reached, wait about a minute and try again") from e
+        raise LLMError(f"{what} failed: {type(e).__name__}: {str(e)[:200]}") from e
+
+
 def _json_candidates(text: str) -> Iterator[Any]:
     """
     Every JSON value we can find in LLM output, most likely first: the whole
@@ -159,17 +175,28 @@ async def top_up_papers(topic: str, papers: list, min_papers: int = 6) -> list:
             seen.add(k); out.append(p)
     return out
 
-async def generate_literature_review(topic: str, papers: list) -> str:
-    papers_text = _papers_str(papers)
-    prompt = PromptTemplate.from_template(
+def _review_prompt() -> PromptTemplate:
+    return PromptTemplate.from_template(
         "You are an expert academic writer. Write a formal literature review (4-5 paragraphs) "
         "on the topic: {topic}\n\n"
         "Papers available:\n{papers}\n\n"
         "Write a coherent review covering background, methods, findings, limitations, and future trends. "
         "Reference papers by number like [1], [2]. Output plain text only, no JSON."
     )
-    text = await _invoke(prompt, {"topic": topic, "papers": papers_text}, "Literature review generation")
+
+
+def _review_vars(topic: str, papers: list) -> Dict[str, Any]:
+    return {"topic": topic, "papers": _papers_str(papers)}
+
+
+async def generate_literature_review(topic: str, papers: list) -> str:
+    text = await _invoke(_review_prompt(), _review_vars(topic, papers), "Literature review generation")
     return text.strip()
+
+
+async def stream_literature_review(topic: str, papers: list):
+    async for chunk in _astream(_review_prompt(), _review_vars(topic, papers), "Literature review generation"):
+        yield chunk
 
 async def detect_research_gaps(topic: str, papers: list) -> list:
     papers_text = _papers_str(papers)
@@ -185,8 +212,8 @@ async def detect_research_gaps(topic: str, papers: list) -> list:
         raise _no_json("Research gap detection failed: the model did not return a JSON list of gaps", text)
     return gaps
 
-async def compare_papers(paper_a: dict, paper_b: dict) -> dict:
-    prompt = PromptTemplate.from_template(
+def _compare_prompt() -> PromptTemplate:
+    return PromptTemplate.from_template(
         "Compare these two research papers.\n\n"
         "Paper A: {title_a}\nAbstract A: {abstract_a}\n\n"
         "Paper B: {title_b}\nAbstract B: {abstract_b}\n\n"
@@ -199,16 +226,28 @@ async def compare_papers(paper_a: dict, paper_b: dict) -> dict:
         '{{"aspect":"Novelty","paper_a":"...","paper_b":"..."}}],'
         '"winner":"Paper A or Paper B or Tie","reason":"..."}}'
     )
-    text = await _invoke(prompt, {
+
+
+def _compare_vars(paper_a: dict, paper_b: dict) -> Dict[str, Any]:
+    return {
         "title_a": paper_a.get("title", "Paper A"),
         "abstract_a": (paper_a.get("summary") or paper_a.get("abstract") or "")[:500],
         "title_b": paper_b.get("title", "Paper B"),
         "abstract_b": (paper_b.get("summary") or paper_b.get("abstract") or "")[:500],
-    }, "Paper comparison")
+    }
+
+
+async def compare_papers(paper_a: dict, paper_b: dict) -> dict:
+    text = await _invoke(_compare_prompt(), _compare_vars(paper_a, paper_b), "Paper comparison")
     result = _safe_json(text, accept=_has_list("table"))
     if result is None:
         raise _no_json("Paper comparison failed: the model did not return the comparison JSON", text)
     return result
+
+
+async def stream_compare_papers(paper_a: dict, paper_b: dict):
+    async for chunk in _astream(_compare_prompt(), _compare_vars(paper_a, paper_b), "Paper comparison"):
+        yield chunk
 
 async def generate_survey(topic: str, papers: list) -> dict:
     papers_text = _papers_str(papers)
@@ -232,17 +271,28 @@ async def generate_survey(topic: str, papers: list) -> dict:
         raise _no_json("Survey generation failed: the model did not return the survey JSON", text)
     return result
 
-async def answer_question(question: str, papers: list) -> str:
-    context = _papers_str(papers) if papers else "No papers loaded yet."
-    prompt = PromptTemplate.from_template(
+def _answer_prompt() -> PromptTemplate:
+    return PromptTemplate.from_template(
         "You are a helpful research assistant.\n\n"
         "Available papers:\n{context}\n\n"
         "Question: {question}\n\n"
         "Give a clear, well-structured answer. Cite papers as [1], [2] etc. "
         "If no papers are relevant, answer from your general knowledge."
     )
-    text = await _invoke(prompt, {"context": context, "question": question}, "Question answering", temp=0.4)
+
+
+def _answer_vars(question: str, papers: list) -> Dict[str, Any]:
+    return {"context": _papers_str(papers) if papers else "No papers loaded yet.", "question": question}
+
+
+async def answer_question(question: str, papers: list) -> str:
+    text = await _invoke(_answer_prompt(), _answer_vars(question, papers), "Question answering", temp=0.4)
     return text.strip()
+
+
+async def stream_answer(question: str, papers: list):
+    async for chunk in _astream(_answer_prompt(), _answer_vars(question, papers), "Question answering", temp=0.4):
+        yield chunk
 
 async def generate_roadmap(topic: str, papers: list) -> dict:
     # Embed actual URLs in the paper list so they come back in the JSON
