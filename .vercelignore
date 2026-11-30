@@ -1,0 +1,6 @@
+tests
+screenshots
+scripts
+.git
+frontend/node_modules
+docker-compose.yml
