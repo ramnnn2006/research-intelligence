@@ -10,7 +10,7 @@ Notes for agents working in this repository:
 
 ## Docs
 
-- [README](https://github.com/ramnnn2006/research-intelligence/blob/main/README.md): features, architecture, Neo4j data model, setup and running the app
+- [README](https://github.com/ramnnn2006/research-intelligence/blob/main/README.md): overview, architecture, graph, setup, API, and the MCP server
 
 ## Code
 
