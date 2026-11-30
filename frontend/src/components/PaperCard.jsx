@@ -1,6 +1,7 @@
 import React from 'react'
 import { safeHttpUrl, toText } from '../utils/safe'
 import Ic from './Ic'
+import { useCompareContext } from '../CompareContext'
 
 const badge = {
   arxiv: { bg: 'rgba(var(--accent-rgb),.12)', c: 'var(--accent)' },
@@ -15,6 +16,8 @@ export default function PaperCard({ paper, onSelect, selected, onViewCitations, 
   const b = badge[src]
   const href = safeHttpUrl(paper.url || paper.id)
   const inspect = onViewCitations || onSelect
+  const { slots, pick } = useCompareContext()
+  const chosen = slots.a === paper || slots.b === paper
   const authors = (Array.isArray(paper.authors) ? paper.authors : []).map(toText).filter(Boolean)
 
   const handleCardClick = () => {
@@ -160,6 +163,14 @@ export default function PaperCard({ paper, onSelect, selected, onViewCitations, 
             <Ic d="chart" /> {onViewCitations ? 'Citations & Network' : 'Select'}
             {paper.citations ? ` (${Number(paper.citations).toLocaleString()})` : ''}
           </button>
+
+          {pick && toText(paper.title) && (
+            <button type="button" className="ri-pc-btn" aria-pressed={chosen}
+              onClick={e => { e.stopPropagation(); pick(paper) }}
+              style={{ background: 'transparent', border: '1px solid var(--border2)', borderRadius: 6, color: 'var(--text)', padding: '3px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
+              {chosen ? 'Picked for Compare' : 'Compare'}
+            </button>
+          )}
 
           <span className="ri-pc-hint" style={{ fontSize: 11, color: 'var(--muted2)' }}>
             Click card to inspect

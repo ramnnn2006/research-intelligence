@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
+import { useCompareContext } from '../CompareContext'
 import { api } from '../services/api'
 import Spinner from '../components/Spinner'
 import ErrorNote from '../components/ErrorNote'
@@ -41,6 +42,13 @@ export default function Compare() {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
+
+  const { slots } = useCompareContext()
+  useEffect(() => {
+    const fill = p => ({ title: toText(p?.title), summary: toText(p?.summary) })
+    if (slots.a) setPa(fill(slots.a))
+    if (slots.b) setPb(fill(slots.b)); else if (slots.a) setPb({ title: '', summary: '' })
+  }, [slots])
 
   const [titles, setTitles] = useState({ a: '', b: '' })
 

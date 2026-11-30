@@ -10,6 +10,7 @@ import Review from './pages/Review'
 import Survey from './pages/Survey'
 import Gaps from './pages/Gaps'
 import Compare from './pages/Compare'
+import { CompareContext, nextSlots } from './CompareContext'
 import Chat from './pages/Chat'
 import Roadmap from './pages/Roadmap'
 import History from './pages/History'
@@ -186,13 +187,21 @@ export default function App() {
   }
 
   // a stable value: drawer or badge updates do not re-render every context consumer
+  const [compareSlots, setCompareSlots] = useState({ a: null, b: null, n: 0 })
+  const compareValue = React.useMemo(() => ({
+    slots: compareSlots,
+    pick: paper => setCompareSlots(prev => nextSlots(prev, paper)),
+  }), [compareSlots])
+  // two picked papers open the Compare tab
+  useEffect(() => { if (compareSlots.a && compareSlots.b) setTab('compare') }, [compareSlots])
+
   const topicValue = React.useMemo(() => ({ topic, setTopic }), [topic])
 
-  const themeFooter = <footer className="ri-theme-footer"><ThemeToggle theme={theme} onToggle={toggleTheme} /></footer>
-  if (!entered) return <div className="ri-cover-shell"><Landing onEnter={enter} />{themeFooter}</div>
+  if (!entered) return <Landing onEnter={enter} theme={theme} onToggleTheme={toggleTheme} />
 
   return (
     <TopicContext.Provider value={topicValue}>
+      <CompareContext.Provider value={compareValue}>
       <ToastProvider tab={tab} setTab={setTab}>
       <div className="ri-shell" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <a className="ri-skip" href="#ri-main">Skip to content</a>
@@ -252,6 +261,7 @@ export default function App() {
               </React.Fragment>
             ))}
           </nav>
+          <ThemeToggle theme={theme} onToggle={toggleTheme} />
         </header>
 
         {/* Pages — all mounted, just show/hide to preserve state */}
@@ -277,9 +287,9 @@ export default function App() {
             </div>
           ))}
         </main>
-        {themeFooter}
       </div>
       </ToastProvider>
+      </CompareContext.Provider>
     </TopicContext.Provider>
   )
 }
