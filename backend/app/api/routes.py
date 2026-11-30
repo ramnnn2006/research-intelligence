@@ -15,6 +15,7 @@ from app.agents import research_agent as agent
 from app.agents.research_agent import LLMError
 from app.agents.pdf_agent import answer_pdf_question
 from app.rag.pdf_engine import pdf_store, download_arxiv_pdf, arxiv_pdf_filename, max_pdf_bytes, PDFTooLarge
+from app.db import mongo_client
 from app.db.knowledge_graph import save_hf_artifacts, get_topic_graph, get_multi_hop_citations
 from app.services.academic import get_paper_citations, search_author_portfolio
 from app.db.database import (
@@ -216,7 +217,27 @@ async def chat(req: ChatReq):
         papers = _merge([arxiv_res, scholar_res])
         await run_in_threadpool(add_papers, papers)
     answer = await _llm(agent.answer_question(req.question, papers))
+    await run_in_threadpool(_remember_chat, req.question, answer, papers[:6])
     return {"answer": answer, "sources": papers[:6]}
+
+
+CHAT_SESSION = "owner"  # single-owner app: one saved conversation
+
+
+def _remember_chat(question, answer, sources):
+    mongo_client.save_chat_message(CHAT_SESSION, "user", question)
+    mongo_client.save_chat_message(CHAT_SESSION, "bot", answer, sources)
+
+
+@router.get("/chat/history")
+async def chat_history(limit: int = Query(default=100, ge=1, le=500)):
+    rows = await run_in_threadpool(mongo_client.get_chat_messages, CHAT_SESSION, limit)
+    return {"messages": rows, "saved": await run_in_threadpool(mongo_client.is_available)}
+
+
+@router.delete("/chat/history")
+async def chat_history_clear():
+    return {"deleted": await run_in_threadpool(mongo_client.clear_chat_messages, CHAT_SESSION)}
 
 
 # ── Research Roadmap ──────────────────────────────────────────────────────

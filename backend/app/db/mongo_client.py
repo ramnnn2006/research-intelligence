@@ -496,6 +496,18 @@ def get_chat_messages(session_id: str, limit: int = 100) -> List[Dict[str, Any]]
         return []
 
 
+def clear_chat_messages(session_id: str) -> int:
+    """Delete one chat session. Returns how many messages were removed."""
+    db = _db()
+    if db is None:
+        return 0
+    try:
+        return db.chat_messages.delete_many({"session_id": str(session_id or "default")}).deleted_count
+    except PyMongoError as e:
+        _mark_down(e)
+        return 0
+
+
 def get_mongo_stats() -> Dict[str, Any]:
     """{connected, db, host, stats}. host never includes credentials."""
     info: Dict[str, Any] = {

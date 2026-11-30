@@ -83,7 +83,25 @@ export default function Chat({ active = true }) {
   function clearChat() {
     setMsgs([])
     setExpandedChunks({})
+    api.clearChatHistory().catch(() => {})
   }
+
+  // restore the saved conversation once, the first time the tab is shown
+  const historyLoaded = useRef(false)
+  useEffect(() => {
+    if (!active || historyLoaded.current) return
+    historyLoaded.current = true
+    api.chatHistory().then(res => {
+      const saved = asArray(res?.messages)
+        .filter(m => m && (m.role === 'user' || m.role === 'bot') && toText(m.content))
+        .map(m => ({
+          role: m.role, content: toText(m.content), mode: 'global',
+          ...(m.role === 'bot' ? { sources: asArray(m.sources) } : {}),
+          id: ++msgId.current,
+        }))
+      if (saved.length) setMsgs(prev => [...saved, ...prev])
+    }).catch(() => {})
+  }, [active])
 
   // the tab stays mounted while hidden; fetch the PDF status when it is first shown
   const pdfStatusFetched = useRef(false)
