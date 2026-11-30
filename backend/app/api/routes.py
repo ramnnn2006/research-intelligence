@@ -18,6 +18,7 @@ from app.rag.pdf_engine import pdf_store, download_arxiv_pdf, arxiv_pdf_filename
 from app.db import mongo_client
 from app.db.knowledge_graph import save_hf_artifacts, get_topic_graph, get_multi_hop_citations
 from app.services.academic import get_paper_citations, search_author_portfolio
+from app.api import ttlcache
 from app.db.database import (
     save_report, save_search, get_reports, get_searches,
     get_report_by_id, get_neo4j_stats
@@ -133,8 +134,24 @@ async def _topic_papers(topic: str, n_arxiv: int, n_scholar: int, top_up: bool =
 
 
 # ── Search ────────────────────────────────────────────────────────────────
+def _search_key(req: SearchReq):
+    return ("search", (req.query or "").strip().lower(), tuple(sorted(req.sources or [])), int(req.max_results))
+
+
+async def _persist_search(query, papers, repos, models, datasets):
+    await asyncio.gather(
+        run_in_threadpool(add_papers, papers),
+        run_in_threadpool(save_search, query, papers, repos),
+        run_in_threadpool(save_hf_artifacts, query, models, datasets),
+    )
+
+
 @router.post("/search")
 async def search(req: SearchReq):
+    cached = ttlcache.get(_search_key(req))
+    if cached is not None:
+        return cached
+
     async def _none():
         return []
 
@@ -150,23 +167,17 @@ async def search(req: SearchReq):
     datasets = hf_res.get("datasets", []) if isinstance(hf_res, dict) else []
 
     papers = _merge([arxiv_res, scholar_res])
-    # the three stores are independent; write them together before the graph read-back
-    await asyncio.gather(
-        run_in_threadpool(add_papers, papers),
-        run_in_threadpool(save_search, req.query, papers, gh_res),
-        run_in_threadpool(save_hf_artifacts, req.query, models, datasets),
+    # the graph in the response is built from these results. The stores are written
+    # at the same time, not read back, so the response does not wait on a second query.
+    graph, _stored = await asyncio.gather(
+        run_in_threadpool(build_knowledge_graph, req.query, papers, gh_res, models, datasets),
+        _persist_search(req.query, papers, gh_res, models, datasets),
     )
-
-    # read the topic subgraph back from Neo4j; build it in memory when Neo4j is offline
-    graph = await run_in_threadpool(get_topic_graph, req.query)
-    graph_source = "neo4j" if graph and graph.get("nodes") else "networkx"
-    if graph_source == "networkx":
-        graph = await run_in_threadpool(build_knowledge_graph, req.query, papers, gh_res, models, datasets)
-    return {
+    return ttlcache.put(_search_key(req), {
         "papers": papers, "repos": gh_res, "models": models, "datasets": datasets,
-        "graph": graph, "graph_source": graph_source,
+        "graph": graph, "graph_source": "networkx",
         "total": len(papers), "rag_count": rag_count()
-    }
+    })
 
 
 # ── Citation Network ──────────────────────────────────────────────────────

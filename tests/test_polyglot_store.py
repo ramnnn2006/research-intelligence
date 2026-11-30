@@ -143,7 +143,7 @@ class TestHuggingFaceKnowledgeGraph(unittest.TestCase):
         body = res.json()
         self.assertEqual([m["id"] for m in body["models"]], [HF_MODEL["id"]])
         self.assertEqual([d["id"] for d in body["datasets"]], [HF_DATASET["id"]])
-        self.assertEqual(body["graph_source"], "neo4j")
+        self.assertEqual(body["graph_source"], "networkx")
         types = {n["id"]: n["type"] for n in body["graph"]["nodes"]}
         self.assertEqual(types.get(HF_MODEL["id"]), "model")
         self.assertEqual(types.get(HF_DATASET["id"]), "dataset")

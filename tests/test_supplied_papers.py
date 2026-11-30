@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from app.main import app
-from app.api import routes, ratelimit
+from app.api import routes, ratelimit, ttlcache
 
 
 PAPER = {"id": "http://arxiv.org/abs/1706.03762", "title": "Attention Is All You Need", "year": "2017"}
@@ -16,6 +16,7 @@ PAPER = {"id": "http://arxiv.org/abs/1706.03762", "title": "Attention Is All You
 @pytest.fixture
 def client(monkeypatch):
     ratelimit.reset()
+    ttlcache.clear()
     token = secrets.token_urlsafe(36)
     monkeypatch.setenv("API_AUTH_TOKEN", token)
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173")
@@ -80,6 +81,14 @@ def test_search_skips_sources_that_were_not_requested(client):
     assert calls["arxiv"] == 1
     assert calls["github"] == 0
     assert calls["hf"] == 0
+
+
+def test_a_repeated_search_does_not_call_the_connector_again(client):
+    c, headers, calls = client
+    body = {"query": "attention", "sources": ["arxiv"]}
+    assert c.post("/api/search", json=body, headers=headers).status_code == 200
+    assert c.post("/api/search", json=body, headers=headers).status_code == 200
+    assert calls["arxiv"] == 1
 
 
 def test_chat_uses_supplied_papers_instead_of_searching(client):
