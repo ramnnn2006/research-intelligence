@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { api } from '../services/api'
 import { useTopicField } from '../App'
+import { useCompareContext } from '../CompareContext'
 import Spinner from '../components/Spinner'
 import ErrorNote from '../components/ErrorNote'
 import { DocSkeleton } from '../components/Skeleton'
@@ -16,6 +17,7 @@ export default function Gaps() {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [ranTopic, setRanTopic] = useState('')
+  const { papers: picked } = useCompareContext()
 
   const notify = useNotifyDone('gaps', 'Gaps')
 
@@ -24,7 +26,7 @@ export default function Gaps() {
     const t = topic
     commitTopic(t)
     setLoading(true); setError(''); setResult(null)
-    try { setResult(await api.gaps(t)); setRanTopic(t); notify(`Research gaps ready: ${t}`) }
+    try { setResult(await api.gaps(t, picked)); setRanTopic(t); notify(`Research gaps ready: ${t}`) }
     catch (e) { setError(e.message); notify(e.message, 'error') }
     finally { setLoading(false) }
   }
@@ -45,6 +47,7 @@ export default function Gaps() {
             {loading ? <><Spinner />Detecting…</> : 'Detect Gaps'}
           </button>
         </div>
+        {picked.length > 0 && <p className="ri-note" style={{ marginTop: 10 }}>Using {picked.length} selected paper{picked.length === 1 ? '' : 's'} instead of searching again.</p>}
         <ErrorNote error={error} />
         {loading && <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>Analysing papers to identify gaps — ~20s…</p>}
       </div>

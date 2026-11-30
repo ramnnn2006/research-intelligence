@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { api } from '../services/api'
 import { useTopicField } from '../App'
+import { useCompareContext } from '../CompareContext'
 import Spinner from '../components/Spinner'
 import ErrorNote from '../components/ErrorNote'
 import { DocSkeleton } from '../components/Skeleton'
@@ -17,6 +18,7 @@ export default function Roadmap() {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
+  const { papers: picked } = useCompareContext()
 
   const notify = useNotifyDone('roadmap', 'Roadmap')
 
@@ -25,7 +27,7 @@ export default function Roadmap() {
     const t = topic
     commitTopic(t)
     setLoading(true); setError(''); setResult(null)
-    try { setResult(await api.roadmap(t)); notify(`Roadmap ready: ${t}`) }
+    try { setResult(await api.roadmap(t, picked)); notify(`Roadmap ready: ${t}`) }
     catch (e) { setError(e.message); notify(e.message, 'error') }
     finally { setLoading(false) }
   }
@@ -85,6 +87,7 @@ export default function Roadmap() {
             {loading ? <><Spinner />Building…</> : 'Build Roadmap'}
           </button>
         </div>
+        {picked.length > 0 && <p className="ri-note" style={{ marginTop: 10 }}>Using {picked.length} selected paper{picked.length === 1 ? '' : 's'} instead of searching again.</p>}
         <ErrorNote error={error} />
         {loading && <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>Fetching papers and building roadmap — ~20s…</p>}
       </div>
@@ -92,7 +95,7 @@ export default function Roadmap() {
       {loading && <DocSkeleton label="Building roadmap" />}
 
       {r && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 260px', gap: 16, alignItems: 'start' }}>
+        <div className="ri-doc-grid narrow">
 
           {/* Phases */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

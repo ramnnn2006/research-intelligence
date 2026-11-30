@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { api } from '../services/api'
 import { useTopicField } from '../App'
+import { useCompareContext } from '../CompareContext'
 import Graph from '../components/Graph'
 import Spinner from '../components/Spinner'
 import ErrorNote from '../components/ErrorNote'
@@ -16,6 +17,7 @@ export default function Survey() {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [ranTopic, setRanTopic] = useState('')
+  const { papers: picked } = useCompareContext()
 
   const toast = useToast()
   const notify = useNotifyDone('survey', 'Survey')
@@ -25,7 +27,7 @@ export default function Survey() {
     const t = topic
     commitTopic(t)
     setLoading(true); setError(''); setResult(null)
-    try { setResult(await api.survey(t)); setRanTopic(t); notify(`Survey ready: ${t}`) }
+    try { setResult(await api.survey(t, picked)); setRanTopic(t); notify(`Survey ready: ${t}`) }
     catch (e) { setError(e.message); notify(e.message, 'error') }
     finally { setLoading(false) }
   }
@@ -68,6 +70,7 @@ export default function Survey() {
             {loading ? <><Spinner />Generating…</> : 'Generate Survey'}
           </button>
         </div>
+        {picked.length > 0 && <p className="ri-note" style={{ marginTop: 10 }}>Using {picked.length} selected paper{picked.length === 1 ? '' : 's'} instead of searching again.</p>}
         <ErrorNote error={error} />
         {loading && <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>Collecting papers and generating survey — ~30s…</p>}
       </div>
@@ -75,7 +78,7 @@ export default function Survey() {
       {loading && <DocSkeleton label="Generating survey" />}
 
       {s && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 16, alignItems: 'start' }}>
+        <div className="ri-doc-grid wide">
           <div style={{ background: 'var(--panel2)', border: '1px solid var(--border)', borderRadius: 8, padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <h3 style={{ fontSize: 15 }}>Survey: {ranTopic}</h3>

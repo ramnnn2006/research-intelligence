@@ -5,6 +5,7 @@ import RepoList from '../components/RepoList'
 import { toText, asArray, safeHttpUrl, parseTimestamp } from '../utils/safe'
 import Ic from '../components/Ic'
 import useWindowedList from '../useWindowedList'
+import { useCompareContext } from '../CompareContext'
 
 const TYPE_META = {
   literature_review: { label: 'Literature Review', color: 'var(--accent)', icon: '' },
@@ -151,6 +152,7 @@ export default function History({ active = true }) {
   const reportsWin = useWindowedList(asArray(reports), 20)
   const searchesWin = useWindowedList(asArray(searches), 20)
   const [selected, setSelected] = useState(null)
+  const { replacePapers } = useCompareContext()
   const detailRef = useRef(null)
   // stacked phone layout: bring the opened item into view, since it sits below the list
   useEffect(() => {
@@ -222,7 +224,17 @@ export default function History({ active = true }) {
     try {
       const r = await fetch(`/api/reports/${encodeURIComponent(id)}`)
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
-      setSelected({ _type: 'report', ...(await r.json()) })
+      const report = await r.json()
+      setSelected({ _type: 'report', ...report })
+      const saved = asArray(report.papers).filter(p => p && (p.title || p.id))
+      if (saved.length && replacePapers) {
+        replacePapers(saved)
+        const tool = report.report_type === 'survey' ? 'survey'
+          : report.report_type === 'gaps' ? 'gaps'
+          : report.report_type === 'roadmap' ? 'roadmap'
+          : 'review'
+        toast({ message: `${saved.length} papers from this report are in the set. Open ${tool} from the bar above.`, kind: 'info' })
+      }
     } catch (e) { toast({ message: `Could not open report: ${e.message}`, kind: 'error' }) }
   }
 

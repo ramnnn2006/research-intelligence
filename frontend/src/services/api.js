@@ -20,6 +20,48 @@ async function post(path, body) {
   return r.json()
 }
 
+// Review, compare, and chat can stream. onDelta receives each text chunk.
+// Survey, gaps, and roadmap stay a single JSON body.
+async function streamPost(path, body, onDelta) {
+  const r = await fetch(BASE + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, stream: true }),
+  })
+  if (!r.ok) throw await errorFrom(r)
+  const reader = r.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  let donePayload = null
+  const take = block => {
+    const event = (block.match(/^event: (.+)$/m) || [])[1]
+    const dataLine = block.split('\n').filter(line => line.startsWith('data: ')).map(line => line.slice(6)).join('\n')
+    if (!event || !dataLine) return
+    const data = JSON.parse(dataLine)
+    if (event === 'delta' && onDelta) onDelta(data.text || '')
+    if (event === 'error') throw new Error(data.detail || 'Generation failed')
+    if (event === 'done') donePayload = data
+  }
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += dec.decode(value, { stream: true })
+    let split
+    while ((split = buf.indexOf('\n\n')) >= 0) {
+      take(buf.slice(0, split))
+      buf = buf.slice(split + 2)
+    }
+  }
+  if (buf.trim()) take(buf)
+  if (!donePayload) throw new Error('The response ended before it finished')
+  return donePayload
+}
+
+function withPapers(body, papers) {
+  if (papers?.length) body.papers = papers
+  return body
+}
+
 async function get(path) {
   const r = await fetch(BASE + path)
   if (!r.ok) throw await errorFrom(r)
@@ -46,12 +88,12 @@ export const api = {
   citations: (title, limit = 15)  => post('/citations', { title, limit }),
   searchAuthor: (name, max_results = 20) => post('/author/search', { name, max_results }),
   getAuthor:    (name, limit = 20)       => get(`/author?name=${encodeURIComponent(name)}&limit=${limit}`),
-  review:    (topic)              => post('/review',    { topic }),
-  survey:    (topic)              => post('/survey',    { topic }),
-  gaps:      (topic)              => post('/gaps',      { topic }),
-  compare:   (paper_a, paper_b)   => post('/compare',   { paper_a, paper_b }),
-  chat:      (question, use_rag = false) => post('/chat', { question, use_rag }),
-  roadmap:   (topic)              => post('/roadmap',   { topic }),
+  review:    (topic, papers, onDelta) => streamPost('/review', withPapers({ topic }, papers), onDelta),
+  survey:    (topic, papers)      => post('/survey', withPapers({ topic }, papers)),
+  gaps:      (topic, papers)      => post('/gaps', withPapers({ topic }, papers)),
+  compare:   (paper_a, paper_b, onDelta) => streamPost('/compare', { paper_a, paper_b }, onDelta),
+  chat:      (question, use_rag = false, papers, onDelta) => streamPost('/chat', withPapers({ question, use_rag }, papers), onDelta),
+  roadmap:   (topic, papers)      => post('/roadmap', withPapers({ topic }, papers)),
   reports:      ()                   => get('/reports'),
   searches:     ()                   => get('/searches'),
   ragCount:     ()                   => get('/rag/count'),

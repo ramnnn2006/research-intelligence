@@ -1,7 +1,7 @@
 import React from 'react'
 import { safeHttpUrl, toText } from '../utils/safe'
 import Ic from './Ic'
-import { useCompareContext } from '../CompareContext'
+import { paperKey, useCompareContext } from '../CompareContext'
 
 const badge = {
   arxiv: { bg: 'rgba(var(--accent-rgb),.12)', c: 'var(--accent)' },
@@ -16,8 +16,9 @@ export default function PaperCard({ paper, onSelect, selected, onViewCitations, 
   const b = badge[src]
   const href = safeHttpUrl(paper.url || paper.id)
   const inspect = onViewCitations || onSelect
-  const { slots, pick } = useCompareContext()
+  const { slots, pick, papers, togglePaper } = useCompareContext()
   const chosen = slots.a === paper || slots.b === paper
+  const inSet = (papers || []).some(item => paperKey(item) && paperKey(item) === paperKey(paper))
   const authors = (Array.isArray(paper.authors) ? paper.authors : []).map(toText).filter(Boolean)
 
   const handleCardClick = () => {
@@ -130,11 +131,13 @@ export default function PaperCard({ paper, onSelect, selected, onViewCitations, 
       )}
 
       {/* Action footer, only when there is something to inspect */}
-      {inspect && (
-        <div style={{
+      {(inspect || pick || togglePaper) && (
+        <div className="ri-pc-actions" style={{
           display: 'flex',
+          flexWrap: 'wrap',
           justifyContent: 'space-between',
           alignItems: 'center',
+          gap: 8,
           paddingTop: 4,
           borderTop: '1px solid var(--border)',
           marginTop: 2
@@ -169,6 +172,13 @@ export default function PaperCard({ paper, onSelect, selected, onViewCitations, 
               onClick={e => { e.stopPropagation(); pick(paper) }}
               style={{ background: 'transparent', border: '1px solid var(--border2)', borderRadius: 6, color: 'var(--text)', padding: '3px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
               {chosen ? 'Picked for Compare' : 'Compare'}
+            </button>
+          )}
+          {togglePaper && toText(paper.title) && (
+            <button type="button" className="ri-pc-btn" aria-pressed={inSet}
+              onClick={e => { e.stopPropagation(); togglePaper(paper) }}
+              style={{ background: 'transparent', border: '1px solid var(--border2)', borderRadius: 6, color: 'var(--text)', padding: '3px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
+              {inSet ? 'In the set' : 'Add to set'}
             </button>
           )}
 

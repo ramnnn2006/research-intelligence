@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { api } from '../services/api'
 import { useTopicField } from '../App'
+import { useCompareContext } from '../CompareContext'
 import PaperCard from '../components/PaperCard'
 import Spinner from '../components/Spinner'
 import ErrorNote from '../components/ErrorNote'
@@ -21,6 +22,8 @@ export default function Review() {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [ranTopic, setRanTopic] = useState('')
+  const [live, setLive] = useState('')
+  const { papers: picked } = useCompareContext()
 
   const toast = useToast()
   const notify = useNotifyDone('review', 'Review')
@@ -29,8 +32,8 @@ export default function Review() {
     if (!topic.trim() || loading) return
     const t = topic
     commitTopic(t)
-    setLoading(true); setError(''); setResult(null)
-    try { setResult(await api.review(t)); setRanTopic(t); notify(`Literature review ready: ${t}`) }
+    setLoading(true); setError(''); setResult(null); setLive('')
+    try { setResult(await api.review(t, picked, text => setLive(prev => prev + text))); setRanTopic(t); notify(`Literature review ready: ${t}`) }
     catch (e) { setError(e.message); notify(e.message, 'error') }
     finally { setLoading(false) }
   }
@@ -59,14 +62,16 @@ export default function Review() {
             {loading ? <><Spinner />Generating…</> : 'Generate Review'}
           </button>
         </div>
+        {picked.length > 0 && <p className="ri-note" style={{ marginTop: 10 }}>Using {picked.length} selected paper{picked.length === 1 ? '' : 's'} instead of searching again.</p>}
         <ErrorNote error={error} />
         {loading && <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>Fetching papers and generating review — ~30s…</p>}
       </div>
 
-      {loading && <DocSkeleton label="Generating literature review" />}
+      {loading && !live && <DocSkeleton label="Generating literature review" />}
+      {loading && live && <div className="ri-live"><Markdown text={live} /></div>}
 
       {result && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 16, alignItems: 'start' }}>
+        <div className="ri-doc-grid">
           <div style={{ background: 'var(--panel2)', border: '1px solid var(--border)', borderRadius: 8, padding: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <h3 style={{ fontSize: 15 }}>Review: {ranTopic}</h3>

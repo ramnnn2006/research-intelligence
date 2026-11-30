@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { api } from '../services/api'
+import { useCompareContext } from '../CompareContext'
 import { explainError } from '../utils/errors'
 import Spinner from '../components/Spinner'
 import { safeHttpUrl, toText, asArray } from '../utils/safe'
@@ -70,6 +71,8 @@ export default function Chat({ active = true }) {
   const [pdfActionMsg, setPdfActionMsg] = useState('')
   const [arxivIdInput, setArxivIdInput] = useState('')
   const [expandedChunks, setExpandedChunks] = useState({})
+  const [storeNote, setStoreNote] = useState('')
+  const { papers: picked } = useCompareContext()
 
   const fileInputRef = useRef()
   const bottomRef = useRef()
@@ -100,6 +103,7 @@ export default function Chat({ active = true }) {
           id: ++msgId.current,
         }))
       if (saved.length) setMsgs(prev => [...saved, ...prev])
+      else if (res && res.saved === false) setStoreNote('MongoDB is not connected, so this chat is not being saved.')
     }).catch(() => {})
   }, [active])
 
@@ -211,13 +215,12 @@ export default function Chat({ active = true }) {
         })
       } else {
         // Global mode
-        const data = await api.chat(question, useRag)
-        addMsg({
-          role: 'bot',
-          content: toText(data?.answer),
-          sources: asArray(data?.sources),
-          mode: 'global'
+        const id = msgId.current + 1
+        addMsg({ role: 'bot', content: '', sources: [], mode: 'global', id })
+        const data = await api.chat(question, useRag, useRag ? [] : picked, text => {
+          setMsgs(prev => prev.map(m => m.id === id ? { ...m, content: m.content + text } : m))
         })
+        setMsgs(prev => prev.map(m => m.id === id ? { ...m, content: toText(data?.answer), sources: asArray(data?.sources) } : m))
       }
     } catch (e) {
       // LLM failures arrive as 502 with a readable detail message
@@ -485,6 +488,8 @@ export default function Chat({ active = true }) {
 
       {/* Chat Main Area */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
+        {storeNote && <p className="ri-note" style={{ margin: '8px 16px 0' }}>{storeNote}</p>}
+        {picked.length > 0 && mode !== 'pdf' && <p className="ri-note" style={{ margin: '8px 16px 0' }}>Answering from {picked.length} selected paper{picked.length === 1 ? '' : 's'}.</p>}
         {/* Banner indicator */}
         <div style={{
           padding: '8px 20px', borderBottom: '1px solid var(--border)', background: 'var(--panel2)',

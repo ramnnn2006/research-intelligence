@@ -30,6 +30,7 @@ export default function Discover() {
   const notify = useNotifyDone('discover', 'Discover')
   const [filters, setFilters] = useState(NO_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(false)
   const setFilter = (k, v) => setFilters(f => ({ ...f, [k]: v }))
   const filtersActive = isFiltered(filters)
   // Mode: 'topic' | 'author'
@@ -154,9 +155,19 @@ export default function Discover() {
       const sources = []
       if (arxiv)   sources.push('arxiv')
       if (scholar) sources.push('semantic_scholar')
-      // GitHub and Hugging Face are always fetched server-side regardless
-      const res = await api.search(q, sources, 12)
+      const res = await api.search(q, sources.length ? sources : ['github', 'huggingface'], 12)
       setResult(res)
+      setLoading(false)
+      if (sources.length) {
+        api.search(q, ['github', 'huggingface'], 12).then(extra => {
+          setResult(prev => prev && prev.papers === res.papers ? {
+            ...prev,
+            repos: extra.repos || [],
+            models: extra.models || [],
+            datasets: extra.datasets || [],
+          } : prev)
+        }).catch(() => {})
+      }
       const keepRestored = restoredFromUrl.current
       restoredFromUrl.current = false
       if (!keepRestored) setFilters(NO_FILTERS)
@@ -218,10 +229,10 @@ export default function Discover() {
   })
 
   return (
-    <div style={{ height: '100%', overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className={`ri-discover${result ? ' has-results' : ''}${formOpen ? ' form-open' : ''}`} style={{ height: '100%', overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
 
       {/* Search Header Container */}
-      <div style={{ background: 'var(--panel2)', border: '1px solid var(--border)', borderRadius: 8, padding: 20, flexShrink: 0 }}>
+      <div className="ri-discover-form" style={{ background: 'var(--panel2)', border: '1px solid var(--border)', borderRadius: 8, padding: 20, flexShrink: 0 }}>
         
         {/* Mode Toggle Pills */}
         <div className="ri-search-modes" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
@@ -371,7 +382,10 @@ export default function Discover() {
 
       {/* ── Mode A Results: Topic Search View ─────────────────────────────── */}
       {searchMode === 'topic' && result && (
-        <>
+        <div className="ri-discover-results">
+          <button type="button" className="ri-discover-edit" onClick={() => setFormOpen(o => !o)}>
+            {formOpen ? 'Hide search' : 'Edit search'}
+          </button>
           {/* Stats + tab bar */}
           <div className="ri-restabs" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
             <button onClick={() => setActiveTab('papers')}
@@ -583,7 +597,7 @@ export default function Discover() {
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
 
       {/* ── Mode B Results: Author Portfolio View ─────────────────────────── */}

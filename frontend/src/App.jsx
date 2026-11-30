@@ -10,7 +10,7 @@ import Review from './pages/Review'
 import Survey from './pages/Survey'
 import Gaps from './pages/Gaps'
 import Compare from './pages/Compare'
-import { CompareContext, nextSlots } from './CompareContext'
+import { CompareContext, nextSlots, togglePaper } from './CompareContext'
 import Chat from './pages/Chat'
 import Roadmap from './pages/Roadmap'
 import History from './pages/History'
@@ -188,10 +188,14 @@ export default function App() {
 
   // a stable value: drawer or badge updates do not re-render every context consumer
   const [compareSlots, setCompareSlots] = useState({ a: null, b: null, n: 0 })
+  const [picked, setPicked] = useState([])
   const compareValue = React.useMemo(() => ({
     slots: compareSlots,
     pick: paper => setCompareSlots(prev => nextSlots(prev, paper)),
-  }), [compareSlots])
+    papers: picked,
+    togglePaper: paper => setPicked(prev => togglePaper(prev, paper)),
+    replacePapers: papers => setPicked((papers || []).filter(p => p && (p.title || p.id)).slice(0, 10)),
+  }), [compareSlots, picked])
   // two picked papers open the Compare tab
   useEffect(() => { if (compareSlots.a && compareSlots.b) setTab('compare') }, [compareSlots])
 
@@ -263,6 +267,15 @@ export default function App() {
           </nav>
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
         </header>
+        {picked.length > 0 && (
+          <div className="ri-tray" aria-label="Selected papers">
+            <span>{picked.length} selected</span>
+            {TABS.filter(t => ['review', 'survey', 'gaps', 'compare', 'chat', 'roadmap'].includes(t.id)).map(t => (
+              <button key={t.id} type="button" onClick={() => setTab(t.id)}>{t.label}</button>
+            ))}
+            <button type="button" onClick={() => setPicked([])}>Clear</button>
+          </div>
+        )}
 
         {/* Pages — all mounted, just show/hide to preserve state */}
         <main id="ri-main" tabIndex={-1} style={{ flex: 1, overflow: 'hidden', position: 'relative', outline: 'none' }}>

@@ -42,13 +42,17 @@ export default function Compare() {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
+  const [live, setLive] = useState('')
 
-  const { slots } = useCompareContext()
+  const { slots, papers } = useCompareContext()
   useEffect(() => {
     const fill = p => ({ title: toText(p?.title), summary: toText(p?.summary) })
     if (slots.a) setPa(fill(slots.a))
-    if (slots.b) setPb(fill(slots.b)); else if (slots.a) setPb({ title: '', summary: '' })
-  }, [slots])
+    else if (papers[0]) setPa(fill(papers[0]))
+    if (slots.b) setPb(fill(slots.b))
+    else if (slots.a) setPb({ title: '', summary: '' })
+    else if (papers[1]) setPb(fill(papers[1]))
+  }, [slots, papers])
 
   const [titles, setTitles] = useState({ a: '', b: '' })
 
@@ -56,9 +60,9 @@ export default function Compare() {
 
   async function run() {
     if (!pa.title.trim() || !pb.title.trim() || loading) return
-    setLoading(true); setError(''); setResult(null)
+    setLoading(true); setError(''); setResult(null); setLive('')
     try {
-      const data = await api.compare(pa, pb)
+      const data = await api.compare(pa, pb, text => setLive(prev => prev + text))
       // LLM output: normalise to text so unexpected shapes cannot break rendering
       setResult({
         summary: toText(data?.summary),
@@ -99,7 +103,8 @@ export default function Compare() {
         {loading && <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>Analysing both papers — ~20s…</p>}
       </div>
 
-      {loading && <DocSkeleton label="Comparing papers" />}
+      {loading && !live && <DocSkeleton label="Comparing papers" />}
+      {loading && live && <pre className="ri-live">{live}</pre>}
 
       {result && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
