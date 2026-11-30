@@ -11,6 +11,7 @@ import os
 import secrets
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from app.api import ratelimit
 
 _UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 _DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000"
@@ -66,6 +67,11 @@ async def protect_api(request: Request, call_next):
         return _error(403, "This origin is not allowed to access the API.")
     if scheme == "basic" and (request.headers.get("sec-fetch-site") == "cross-site" or (request.method in _UNSAFE and origin not in origins)):
         return _error(403, "Browser API changes require a trusted Origin. Scripts should use Bearer authentication.")
+    wait = ratelimit.check(request.client.host if request.client else "unknown", path)
+    if wait is not None:
+        resp = _error(429, f"Too many requests. Try again in {wait} seconds.")
+        resp.headers["Retry-After"] = str(wait)
+        return resp
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     return response
