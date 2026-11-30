@@ -19,5 +19,11 @@ export function explainError(raw) {
   if (/\b429\b|too many requests|rate.?limit/i.test(m)) {
     return { title: 'A data source is rate limiting requests.', hint: 'Wait a minute and try again.', detail }
   }
+  if (m === 'API authentication required.') {
+    return { title: 'Sign-in failed or is missing.', hint: 'Sign in with a valid API token and try again.', detail }
+  }
+  if (m.startsWith('Server access is not configured.')) {
+    return { title: 'Server access is not configured.', hint: 'The API token or CORS is not set. Configure them on the backend and restart.', detail }
+  }
   return { title: m.length > 160 ? `${m.slice(0, 157)}...` : m, hint: '', detail: m.length > 160 ? m : '' }
 }
