@@ -132,7 +132,10 @@ class TestHuggingFaceKnowledgeGraph(unittest.TestCase):
              mock.patch.object(r.github, "search", mock.AsyncMock(return_value=[])), \
              mock.patch.object(r.hf, "search_all", mock.AsyncMock(return_value={"models": [HF_MODEL], "datasets": [HF_DATASET]})), \
              TestClient(app, headers={"Authorization": "Bearer " + os.environ.get("API_AUTH_TOKEN", "")}) as api:
-            return api.post("/api/search", json={"query": HF_TOPIC, "max_results": 3})
+            return api.post("/api/search", json={
+                "query": HF_TOPIC, "max_results": 3,
+                "sources": ["arxiv", "semantic_scholar", "github", "huggingface"],
+            })
 
     def test_01_search_returns_and_stores_models_and_datasets(self):
         res = self._search()

@@ -39,6 +39,7 @@ class SearchReq(BaseModel):
 
 class TopicReq(BaseModel):
     topic: str
+    papers: Optional[list] = None
 
 class CompareReq(BaseModel):
     paper_a: dict
@@ -47,6 +48,7 @@ class CompareReq(BaseModel):
 class ChatReq(BaseModel):
     question: str
     use_rag: bool = False
+    papers: Optional[list] = None
 
 class CitationReq(BaseModel):
     title: str
@@ -93,6 +95,30 @@ async def _llm(coro):
         raise HTTPException(status_code=502, detail=str(e))
 
 
+def _supplied_papers(papers, limit: int = 10) -> list:
+    """Papers the client already picked. Empty means the route should search."""
+    chosen = []
+    for paper in papers or []:
+        if isinstance(paper, dict) and (paper.get("title") or paper.get("id")):
+            chosen.append(paper)
+        if len(chosen) >= limit:
+            break
+    return chosen
+
+
+async def _topic_bundle(req: TopicReq, n_arxiv: int, n_scholar: int, top_up: bool = True):
+    """Papers and repos for a generator. A supplied list skips the paper sources."""
+    chosen = _supplied_papers(req.papers)
+    if chosen:
+        repos = await github.search(req.topic, max_results=6)
+        return chosen, repos
+    papers, repos = await asyncio.gather(
+        _topic_papers(req.topic, n_arxiv, n_scholar, top_up=top_up),
+        github.search(req.topic, max_results=6),
+    )
+    return papers[:10], repos
+
+
 async def _topic_papers(topic: str, n_arxiv: int, n_scholar: int, top_up: bool = True):
     # the two sources are independent; await them together so latency adds to max, not sum
     arxiv_res, scholar_res = await asyncio.gather(
@@ -112,12 +138,13 @@ async def search(req: SearchReq):
     async def _none():
         return []
 
-    # the four sources are independent, so query them concurrently
+    # each source is fetched only when the request asks for it
+    want = set(req.sources or [])
     arxiv_res, scholar_res, gh_res, hf_res = await asyncio.gather(
-        arxiv.search(req.query, req.max_results) if "arxiv" in req.sources else _none(),
-        scholar.search(req.query, req.max_results) if "semantic_scholar" in req.sources else _none(),
-        github.search(req.query, max_results=8),  # always fetched, regardless of the sources toggle
-        hf.search_all(req.query, max_models=6, max_datasets=6),
+        arxiv.search(req.query, req.max_results) if "arxiv" in want else _none(),
+        scholar.search(req.query, req.max_results) if "semantic_scholar" in want else _none(),
+        github.search(req.query, max_results=8) if "github" in want else _none(),
+        hf.search_all(req.query, max_models=6, max_datasets=6) if "huggingface" in want else _none(),
     )
     models = hf_res.get("models", []) if isinstance(hf_res, dict) else []
     datasets = hf_res.get("datasets", []) if isinstance(hf_res, dict) else []
@@ -170,8 +197,7 @@ async def get_author(name: str = Query(..., min_length=1), limit: int = Query(de
 @router.post("/review")
 async def literature_review(req: TopicReq):
     # the review cites papers as [1]..[10] in this order, so return and save exactly these
-    papers = (await _topic_papers(req.topic, 10, 8))[:10]
-    repos = await github.search(req.topic, max_results=6)
+    papers, repos = await _topic_bundle(req, 10, 8)
     review = await _llm(agent.generate_literature_review(req.topic, papers))
     await run_in_threadpool(save_report, req.topic, "literature_review", review, repos=repos, papers=papers)
     return {"review": review, "papers": papers, "repos": repos}
@@ -180,8 +206,7 @@ async def literature_review(req: TopicReq):
 # ── Literature Survey ─────────────────────────────────────────────────────
 @router.post("/survey")
 async def survey(req: TopicReq):
-    papers = await _topic_papers(req.topic, 10, 8)
-    repos = await github.search(req.topic, max_results=6)
+    papers, repos = await _topic_bundle(req, 10, 8)
     result = await _llm(agent.generate_survey(req.topic, papers))
     graph  = await run_in_threadpool(build_knowledge_graph, req.topic, papers, repos)
     await run_in_threadpool(save_report, req.topic, "survey", json.dumps(result), repos=repos, papers=papers[:10])
@@ -191,8 +216,7 @@ async def survey(req: TopicReq):
 # ── Research Gaps ─────────────────────────────────────────────────────────
 @router.post("/gaps")
 async def gaps(req: TopicReq):
-    papers = await _topic_papers(req.topic, 10, 8)
-    repos = await github.search(req.topic, max_results=6)
+    papers, repos = await _topic_bundle(req, 10, 8)
     result = await _llm(agent.detect_research_gaps(req.topic, papers))
     await run_in_threadpool(save_report, req.topic, "gaps", json.dumps(result), repos=repos, papers=papers)
     return {"gaps": result, "papers_analysed": len(papers), "repos": repos}
@@ -207,8 +231,11 @@ async def compare(req: CompareReq):
 # ── Chat / Q&A ────────────────────────────────────────────────────────────
 @router.post("/chat")
 async def chat(req: ChatReq):
+    supplied = _supplied_papers(req.papers)
     if req.use_rag and rag_count() > 0:
         papers = await run_in_threadpool(rag_query, req.question, 8)
+    elif supplied:
+        papers = supplied
     else:
         arxiv_res, scholar_res = await asyncio.gather(
             arxiv.search(req.question, 6),
@@ -243,8 +270,7 @@ async def chat_history_clear():
 # ── Research Roadmap ──────────────────────────────────────────────────────
 @router.post("/roadmap")
 async def roadmap(req: TopicReq):
-    papers = await _topic_papers(req.topic, 8, 6, top_up=False)
-    repos = await github.search(req.topic, max_results=6)
+    papers, repos = await _topic_bundle(req, 8, 6, top_up=False)
     result = await _llm(agent.generate_roadmap(req.topic, papers))
     await run_in_threadpool(save_report, req.topic, "roadmap", json.dumps(result), repos=repos, papers=papers)
     return {"roadmap": result, "papers": papers, "repos": repos}
