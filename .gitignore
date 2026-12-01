@@ -65,3 +65,5 @@ scripts/query_evidence.json
 *.bak
 *.tmp
 .cache/
+.vercel
+.env*
